@@ -6,7 +6,7 @@ logger:
   # Log level. Can be one of: debug, info, warn, error, fatal, panic
   level: debug
   # Use pretty (human-readable) logs
-  pretty: false
+  pretty: true
 
 # HTTP server config
 server:
