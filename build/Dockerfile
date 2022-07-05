@@ -1,6 +1,6 @@
 ##################################################
 # Dependency management stage
-FROM golang:1.14.0-alpine3.11 as deps
+FROM golang:1.17 as deps
 
 RUN apk add --no-cache \
     build-base \
@@ -15,7 +15,7 @@ RUN go get golang.org/x/lint/golint
 
 RUN mkdir -p /go/src/github.com/mfamador/vache/
 RUN mkdir -p /go/bin
-WORKDIR /go/src/github.com/mfamador/vache/
+WORKDIR /go/src/githvb.com/mfamador/vache/
 
 # Copy dependencies list to take advantage of Docker cache
 COPY go.mod /go/src/github.com/mfamador/vache/

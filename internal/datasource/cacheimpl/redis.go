@@ -1,5 +1,5 @@
-// Package caches for the caches implementation
-package caches
+// Package cache for the caches implementation
+package cacheimpl
 
 import (
 	"context"
@@ -10,8 +10,8 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/go-redis/redis/v8"
-	"github.com/mfamador/vache/internal/models"
-	"github.com/mfamador/vache/internal/repos"
+	"github.com/mfamador/vache/internal/model"
+	"github.com/mfamador/vache/internal/repository"
 )
 
 // RedisConfig contains the config options for a REDIS cluster server
@@ -23,16 +23,20 @@ type RedisConfig struct {
 }
 
 type redisc struct {
-	cache *redis.ClusterClient
+	cache *redis.Client
 }
 
-func (i redisc) Fetch(s string) (*models.Response, error) {
+func (i redisc) Fetch(s string) (*model.Response, error) {
 	value, err := i.cache.Get(context.Background(), s).Result()
 	if err != nil && err != redis.Nil {
 		return nil, err
 	}
 
-	resp := models.Response{}
+	if err == redis.Nil {
+		return nil, nil
+	}
+
+	resp := model.Response{}
 	if err := json.Unmarshal([]byte(value), &resp); err != nil {
 		log.Warn().Err(err).Msg("Failed to get unmarshal response")
 		return nil, err
@@ -41,7 +45,7 @@ func (i redisc) Fetch(s string) (*models.Response, error) {
 	return &resp, nil
 }
 
-func (i redisc) Store(s string, response *models.Response, ttl time.Duration) bool {
+func (i redisc) Store(s string, response *model.Response, ttl time.Duration) bool {
 	res := i.cache.Set(context.Background(), s, response, ttl)
 	if res.Err() != nil {
 		log.Warn().
@@ -54,14 +58,18 @@ func (i redisc) Store(s string, response *models.Response, ttl time.Duration) bo
 }
 
 // NewRedis handles cache supported in Redis
-func NewRedis(conf *RedisConfig) repos.Cache {
+func NewRedis(conf *RedisConfig) repository.Cache {
 	redisURLs := make([]string, len(conf.Servers))
 	for i, server := range conf.Servers {
 		redisURLs[i] = fmt.Sprintf("%s:%d", server.Host, server.Port)
 	}
 
-	cache := redis.NewClusterClient(&redis.ClusterOptions{
-		Addrs: redisURLs,
+	//cache := redis.NewClusterClient(&redis.ClusterOptions{
+	//	Addrs: redisURLs,
+	//})
+
+	cache := redis.NewClient(&redis.Options{
+		Addr: redisURLs[0],
 	})
 
 	return &redisc{

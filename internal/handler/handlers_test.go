@@ -1,4 +1,4 @@
-package handlers_test
+package handler_test
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/mfamador/vache/internal/config"
-	"github.com/mfamador/vache/internal/handlers"
+	"github.com/mfamador/vache/internal/handler"
 	_ "github.com/mfamador/vache/internal/logger"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
@@ -26,7 +26,7 @@ func TestCache(t *testing.T) {
 var _ = Describe("Handlers", func() {
 	Context("GET /healthz", func() {
 		var w *httptest.ResponseRecorder
-		var ct handlers.Controller
+		var ct handler.Controller
 		var e *echo.Echo
 
 		BeforeEach(func() {

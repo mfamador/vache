@@ -4,12 +4,12 @@ package config
 import (
 	"errors"
 	"fmt"
+	"github.com/mfamador/vache/internal/service"
 	"os"
 	"path/filepath"
 
 	"github.com/jinzhu/configor"
 	"github.com/mfamador/vache/internal/server"
-	"github.com/mfamador/vache/internal/services"
 )
 
 // LoggerConfig has the log level and if we should pretty print
@@ -20,10 +20,11 @@ type loggerConfig struct {
 
 // appConfig is main app config
 type appConfig struct {
-	Logger        loggerConfig    `yaml:"logger"`
-	Server        server.Config   `yaml:"server"`
-	DeploymentEnv string          `yaml:"deploymentEnv" env:"DEPLOYMENT_ENV" default:"unset"`
-	Services      services.Config `yaml:"services"`
+	Logger        loggerConfig        `yaml:"logger"`
+	Server        server.Config       `yaml:"server"`
+	DeploymentEnv string              `yaml:"deploymentEnv" env:"DEPLOYMENT_ENV" default:"unset"`
+	Cache         service.CacheConfig `yaml:"cache"`
+	Proxy         service.ProxyConfig `yaml:"proxy"`
 }
 
 var (
@@ -70,6 +71,6 @@ func init() {
 		panic("Invalid config")
 	}
 
-	hashPrefix := fmt.Sprintf("%s_%s", Config.DeploymentEnv, Config.Services.Cache.Hash.Prefix)
-	Config.Services.Cache.Hash.Prefix = hashPrefix
+	hashPrefix := fmt.Sprintf("%s_%s", Config.DeploymentEnv, Config.Cache.Hash.Prefix)
+	Config.Cache.Hash.Prefix = hashPrefix
 }

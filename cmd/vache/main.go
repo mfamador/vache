@@ -10,10 +10,10 @@ import (
 )
 
 func main() {
-	log.Info().Msg("Starting Volant Rest Cache (Vache)")
+	log.Info().Msg("Starting Vrummmm Rest Cache (Vache)")
 
 	// Start handling requests
-	err := server.Start(config.Config.Server, &config.Config.Services)
+	err := server.Start(config.Config.Server, &config.Config.Cache, &config.Config.Proxy)
 	if err != nil {
 		log.Fatal().Err(err).Msg("Failed to start the HTTP server")
 	}

@@ -7,14 +7,14 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/mfamador/vache/internal/services"
+	"github.com/mfamador/vache/internal/service"
 
 	echoPrometheus "github.com/globocom/echo-prometheus"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 	"github.com/rs/zerolog/log"
 
-	"github.com/mfamador/vache/internal/handlers"
+	"github.com/mfamador/vache/internal/handler"
 )
 
 // Config defines the handler configuration
@@ -78,13 +78,13 @@ func Setup() (*echo.Echo, error) {
 }
 
 // Start starts the echo http server
-func Start(serverConfig Config, servicesConfig *services.Config) error {
+func Start(serverConfig Config, cacheConfig *service.CacheConfig, proxyConfig *service.ProxyConfig) error {
 	e, err := Setup()
 	if err != nil {
 		return err
 	}
 
-	c := handlers.Controller{}
+	c := handler.Controller{}
 
 	// Define routes and middleware
 	e.Use(echoPrometheus.MetricsMiddleware())
@@ -97,19 +97,19 @@ func Start(serverConfig Config, servicesConfig *services.Config) error {
 	vache.GET("/metrics", echo.WrapHandler(promhttp.Handler()))
 	vache.GET("/healthz", c.Healthz)
 
-	pService, err := services.NewProxy(servicesConfig.Proxy)
+	pService, err := service.NewProxy(proxyConfig)
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to create proxy")
 		return err
 	}
 
-	cService, err := services.NewCache(&servicesConfig.Cache)
+	cService, err := service.NewCache(cacheConfig)
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to create cache")
 		return err
 	}
 
-	cHandler := handlers.NewCache(cService, pService)
+	cHandler := handler.NewCache(cService, pService)
 
 	// Use our handler in case we hit the 'Skipper' target in ProxyMiddleware
 	e.Any("/*", cHandler.Handle)

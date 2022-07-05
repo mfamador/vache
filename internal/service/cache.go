@@ -1,26 +1,26 @@
-// Package services for the services
-package services
+// Package service for the services
+package service
 
 import (
 	"crypto/sha256"
 	"fmt"
+	"github.com/mfamador/vache/internal/datasource/cacheimpl"
 	"hash"
 	"net/http"
 	"net/url"
 	"sort"
 	"time"
 
-	"github.com/mfamador/vache/internal/datasources/caches"
-	"github.com/mfamador/vache/internal/models"
-	"github.com/mfamador/vache/internal/repos"
+	"github.com/mfamador/vache/internal/model"
+	"github.com/mfamador/vache/internal/repository"
 	"github.com/rs/zerolog/log"
 )
 
 // CacheConfig contains the Cache service config options
 type CacheConfig struct {
-	Redis      *caches.RedisConfig `yaml:"redis"`
-	Exceptions []string            `yaml:"exceptions"`
-	Methods    []string            `yaml:"methods"`
+	Redis      *cacheimpl.RedisConfig `yaml:"redis"`
+	Exceptions []string               `yaml:"exceptions"`
+	Methods    []string               `yaml:"methods"`
 	TTL        struct {
 		Success int `yaml:"success"`
 		Error   int `yaml:"error"`
@@ -45,15 +45,15 @@ type HashElements struct {
 
 // Cache defines a cache service
 type Cache interface {
-	GetCachedResponse(*http.Request) (string, *models.Response, error)
-	Store(string, *models.Response) bool
+	GetCachedResponse(*http.Request) (string, *model.Response, error)
+	Store(string, *model.Response) bool
 	Skip(*http.Request) bool
 }
 
 type cache struct {
 	prefix            string
-	inMemory          repos.Cache
-	redis             repos.Cache
+	inMemory          repository.Cache
+	redis             repository.Cache
 	hashElements      HashElements
 	ttlSuccess        time.Duration
 	ttlError          time.Duration
@@ -65,7 +65,7 @@ type cache struct {
 
 // NewCache creates a new Configs service
 func NewCache(conf *CacheConfig) (Cache, error) {
-	inMemory, err := caches.NewInMemory()
+	inMemory, err := cacheimpl.NewInMemory()
 	if err != nil {
 		return nil, err
 	}
@@ -98,13 +98,13 @@ func NewCache(conf *CacheConfig) (Cache, error) {
 		Msg("NewCache")
 
 	if conf.Redis != nil {
-		c.redis = caches.NewRedis(conf.Redis)
+		c.redis = cacheimpl.NewRedis(conf.Redis)
 	}
 
 	return c, nil
 }
 
-func (c *cache) GetCachedResponse(r *http.Request) (string, *models.Response, error) {
+func (c *cache) GetCachedResponse(r *http.Request) (string, *model.Response, error) {
 	key, err := c.keyFromRequest(r)
 	if err != nil {
 		log.Warn().Err(err).Msg("Error creating key")
@@ -122,7 +122,7 @@ func (c *cache) GetCachedResponse(r *http.Request) (string, *models.Response, er
 	return key, nil, err
 }
 
-func (c *cache) getFromCache(s string) (*models.Response, error) {
+func (c *cache) getFromCache(s string) (*model.Response, error) {
 	resp, err := c.inMemory.Fetch(s)
 	if resp != nil || err != nil {
 		return resp, err
@@ -251,7 +251,7 @@ func (c *cache) getHashElements(req *http.Request) HashElements {
 }
 
 // Store caches a response locally and in Redis
-func (c *cache) Store(s string, response *models.Response) bool {
+func (c *cache) Store(s string, response *model.Response) bool {
 	ttl := c.getTTL(response.StatusCode)
 
 	if c.redis != nil && !c.redis.Store(s, response, ttl) {

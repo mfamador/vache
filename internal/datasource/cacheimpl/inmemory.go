@@ -1,35 +1,35 @@
-// Package caches for the caches implementation
-package caches
+// Package 	"github.com/mfamador/vache/internal/datasource/cache" for the caches implementation
+package cacheimpl
 
 import (
 	"time"
 
 	"github.com/dgraph-io/ristretto"
-	"github.com/mfamador/vache/internal/models"
-	"github.com/mfamador/vache/internal/repos"
+	"github.com/mfamador/vache/internal/model"
+	"github.com/mfamador/vache/internal/repository"
 )
 
 type inMemory struct {
 	cache *ristretto.Cache
 }
 
-func (i inMemory) Fetch(s string) (*models.Response, error) {
+func (i inMemory) Fetch(s string) (*model.Response, error) {
 	value, found := i.cache.Get(s)
 	if !found {
 		return nil, nil
 	}
 
-	resp := value.(*models.Response)
+	resp := value.(*model.Response)
 
 	return resp, nil
 }
 
-func (i inMemory) Store(s string, response *models.Response, ttl time.Duration) bool {
+func (i inMemory) Store(s string, response *model.Response, ttl time.Duration) bool {
 	return i.cache.SetWithTTL(s, response, 1, ttl)
 }
 
 // NewInMemory handles in memory cache
-func NewInMemory() (repos.Cache, error) {
+func NewInMemory() (repository.Cache, error) {
 	cache, err := ristretto.NewCache(&ristretto.Config{
 		NumCounters: 1e7,     // number of keys to track frequency of (10M).
 		MaxCost:     1 << 30, // maximum cost of cache (1GB).

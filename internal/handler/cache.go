@@ -1,9 +1,9 @@
 // Package handlers for the REST handlers
-package handlers
+package handler
 
 import (
 	"github.com/labstack/echo/v4"
-	"github.com/mfamador/vache/internal/services"
+	"github.com/mfamador/vache/internal/service"
 	"github.com/rs/zerolog/log"
 )
 
@@ -21,12 +21,12 @@ type Cache interface {
 }
 
 type cacheHandler struct {
-	cache services.Cache
-	proxy services.Proxy
+	cache service.Cache
+	proxy service.Proxy
 }
 
 // NewCache creates a new Cache handler
-func NewCache(cache services.Cache, proxy services.Proxy) Cache {
+func NewCache(cache service.Cache, proxy service.Proxy) Cache {
 	return &cacheHandler{
 		cache: cache,
 		proxy: proxy,

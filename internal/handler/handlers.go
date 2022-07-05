@@ -1,6 +1,6 @@
 // Package handlers defines all the request
 // handlers for the API
-package handlers
+package handler
 
 import (
 	"net/http"

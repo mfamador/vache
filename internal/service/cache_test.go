@@ -1,13 +1,13 @@
-package services_test
+package service_test
 
 import (
 	"net/http"
 	"net/url"
 	"strings"
 
-	"github.com/mfamador/vache/internal/models"
+	"github.com/mfamador/vache/internal/model"
 
-	"github.com/mfamador/vache/internal/services"
+	"github.com/mfamador/vache/internal/service"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 	"github.com/rs/zerolog/log"
@@ -28,17 +28,17 @@ var (
 		},
 		Header: http.Header{},
 	}
-	sucessResponse = &models.Response{
+	sucessResponse = &model.Response{
 		StatusCode: http.StatusOK,
 		Header:     nil,
 		Body:       nil,
 	}
-	errorResponse = &models.Response{
+	errorResponse = &model.Response{
 		StatusCode: http.StatusBadRequest,
 		Header:     nil,
 		Body:       nil,
 	}
-	cf = &services.CacheConfig{
+	cf = &service.CacheConfig{
 		Redis:      nil,
 		Exceptions: nil,
 		Methods:    nil,
@@ -51,11 +51,11 @@ var (
 		},
 		ForwardingHeaders: nil,
 		Hash: struct {
-			Prefix                string `yaml:"prefix" default:"app"`
-			services.HashElements `yaml:",inline"`
-			Overrides             []struct {
-				OriginalPath          string `yaml:"originalPath"`
-				services.HashElements `yaml:",inline"`
+			Prefix               string `yaml:"prefix" default:"app"`
+			service.HashElements `yaml:",inline"`
+			Overrides            []struct {
+				OriginalPath         string `yaml:"originalPath"`
+				service.HashElements `yaml:",inline"`
 			} `yaml:"overrides"`
 		}{
 			Prefix: "test",
@@ -65,12 +65,12 @@ var (
 
 var _ = Describe("Cache service", func() {
 	var (
-		s   services.Cache
+		s   service.Cache
 		err error
 	)
 
 	BeforeEach(func() {
-		s, err = services.NewCache(cf)
+		s, err = service.NewCache(cf)
 		Expect(err).ToNot(HaveOccurred())
 	})
 
@@ -98,7 +98,7 @@ var _ = Describe("Cache service", func() {
 
 		Expect(err).ToNot(HaveOccurred())
 
-		response := Eventually(func() *models.Response {
+		response := Eventually(func() *model.Response {
 			_, response, _ := s.GetCachedResponse(sucessRequest)
 			return response
 		}).ShouldNot(BeNil())

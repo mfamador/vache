@@ -1,4 +1,4 @@
-package handlers_test
+package handler_test
 
 import (
 	"io/ioutil"
@@ -6,10 +6,10 @@ import (
 	"net/http/httptest"
 
 	"github.com/labstack/echo/v4"
-	"github.com/mfamador/vache/internal/handlers"
-	"github.com/mfamador/vache/internal/models"
+	"github.com/mfamador/vache/internal/handler"
+	"github.com/mfamador/vache/internal/model"
 	"github.com/mfamador/vache/internal/server"
-	"github.com/mfamador/vache/internal/services"
+	"github.com/mfamador/vache/internal/service"
 	. "github.com/onsi/ginkgo"
 	. "github.com/onsi/gomega"
 	"github.com/rs/zerolog/log"
@@ -18,7 +18,7 @@ import (
 type mockCacheService struct{}
 
 // GetCachedResponse handles caching a response
-func (cs *mockCacheService) GetCachedResponse(req *http.Request) (string, *models.Response, error) {
+func (cs *mockCacheService) GetCachedResponse(req *http.Request) (string, *model.Response, error) {
 	log.Info().
 		Interface("req", req).
 		Msg("cache response")
@@ -36,7 +36,7 @@ func (cs *mockCacheService) Skip(req *http.Request) bool {
 }
 
 // Store stores a response
-func (cs *mockCacheService) Store(s string, resp *models.Response) bool {
+func (cs *mockCacheService) Store(s string, resp *model.Response) bool {
 	log.Info().
 		Str("key", s).
 		Interface("resp", resp).
@@ -47,15 +47,15 @@ func (cs *mockCacheService) Store(s string, resp *models.Response) bool {
 
 type mockProxyService struct{}
 
-func (ps *mockProxyService) Request(c echo.Context) (*models.Response, error) {
+func (ps *mockProxyService) Request(c echo.Context) (*model.Response, error) {
 	return nil, nil
 }
 
 var _ = Describe("Cache handler", func() {
 	var (
 		w   *httptest.ResponseRecorder
-		h   handlers.Cache
-		s   services.Cache
+		h   handler.Cache
+		s   service.Cache
 		e   *echo.Echo
 		err error
 	)
@@ -65,7 +65,7 @@ var _ = Describe("Cache handler", func() {
 		e, err = server.Setup()
 		s = &mockCacheService{}
 		ps := &mockProxyService{}
-		h = handlers.NewCache(s, ps)
+		h = handler.NewCache(s, ps)
 		Expect(err).ToNot(HaveOccurred())
 	})
 
