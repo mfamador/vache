@@ -34,6 +34,7 @@ func RequestLogger(next echo.HandlerFunc) echo.HandlerFunc {
 		if v := c.Get("vached"); v != nil {
 			vached = v.(bool)
 		}
+
 		l.Str("remote_ip", c.RealIP()).
 			Str("host", req.Host).
 			Str("method", req.Method).

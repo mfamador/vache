@@ -1,11 +1,12 @@
 package handler_test
 
 import (
-	"io/ioutil"
+	"io"
 	"net/http"
 	"net/http/httptest"
 
 	"github.com/labstack/echo/v4"
+
 	"github.com/mfamador/vache/internal/handler"
 	"github.com/mfamador/vache/internal/model"
 	"github.com/mfamador/vache/internal/server"
@@ -70,7 +71,7 @@ var _ = Describe("Cache handler", func() {
 	})
 
 	It("should cache a response", func() {
-		r, err := http.NewRequest("GET", "/", nil)
+		r, err := http.NewRequest("GET", "/", http.NoBody)
 		Expect(err).ToNot(HaveOccurred())
 
 		r.Header.Add("Content-Type", "application/json")
@@ -79,7 +80,7 @@ var _ = Describe("Cache handler", func() {
 
 		Expect(h.Handle(c)).To(Succeed())
 
-		body, err := ioutil.ReadAll(w.Body)
+		body, err := io.ReadAll(w.Body)
 		Expect(err).ToNot(HaveOccurred())
 
 		Expect(w.Code).To(Equal(http.StatusOK))

@@ -1,12 +1,13 @@
-// Package services has proxy services
+// Package service has proxy services
 package service
 
 import (
 	"fmt"
+	"net/url"
+
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 	"github.com/mfamador/vache/internal/model"
-	"net/url"
 )
 
 // ProxyConfig contains the Proxy config options
@@ -55,23 +56,18 @@ func NewProxy(conf *ProxyConfig) (Proxy, error) {
 
 // Request proxies an HTTP request
 func (h proxy) Request(c echo.Context) (*model.Response, error) {
-	// If we don't have the vached value, something is wrong, so just forward
-	// the request
-	// If vached is false, then we don't want to cache it, so just forward the
-	// request
+	// If we don't have the vached value, something is wrong, so just forward the request
+	// If vached is false, then we don't want to cache it, so just forward the request
 	if c.Get("vached") == nil || !c.Get("vached").(bool) {
 		return nil, h.proxyHandler(c)
 	}
-
 	req := c.Request()
 	req.Host = h.URL.Host
 	req.URL.Host = h.URL.Host
 	req.URL.Scheme = h.URL.Scheme
 	c.SetRequest(req)
-
 	rp := &model.Response{}
 	err := middleware.BodyDump(ResponseStorer(rp))(h.proxyHandler)(c)
-
 	return rp, err
 }
 

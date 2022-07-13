@@ -1,4 +1,4 @@
-// Package cache for the caches implementation
+// Package cacheimpl for the caches implementation
 package cacheimpl
 
 import (
@@ -16,14 +16,13 @@ import (
 
 // RedisConfig contains the config options for a REDIS cluster server
 type RedisConfig struct {
-	Servers []struct {
-		Host string `yaml:"host"`
-		Port int    `yaml:"port"`
-	} `yaml:"servers"`
+	Host string `yaml:"host"`
+	Port int    `yaml:"port"`
+	Kind string `yaml:"kind"`
 }
 
 type redisc struct {
-	cache *redis.Client
+	cache redis.UniversalClient
 }
 
 func (i redisc) Fetch(s string) (*model.Response, error) {
@@ -46,33 +45,28 @@ func (i redisc) Fetch(s string) (*model.Response, error) {
 }
 
 func (i redisc) Store(s string, response *model.Response, ttl time.Duration) bool {
+	log.Debug().Msgf("Store in Redis with the key: %s", s)
 	res := i.cache.Set(context.Background(), s, response, ttl)
 	if res.Err() != nil {
-		log.Warn().
-			Interface("response", response).
-			Err(res.Err()).Msg("Failed to store response in REDIS")
+		log.Error().Msgf("Failed to store response in Redis: %v", res.Err())
 		return false
 	}
-
 	return true
 }
 
 // NewRedis handles cache supported in Redis
 func NewRedis(conf *RedisConfig) repository.Cache {
-	redisURLs := make([]string, len(conf.Servers))
-	for i, server := range conf.Servers {
-		redisURLs[i] = fmt.Sprintf("%s:%d", server.Host, server.Port)
+	redisURL := fmt.Sprintf("%s:%d", conf.Host, conf.Port)
+	opts := &redis.UniversalOptions{
+		Addrs: []string{redisURL},
 	}
-
-	//cache := redis.NewClusterClient(&redis.ClusterOptions{
-	//	Addrs: redisURLs,
-	//})
-
-	cache := redis.NewClient(&redis.Options{
-		Addr: redisURLs[0],
-	})
-
+	var client redis.UniversalClient
+	if conf.Kind == "cluster" {
+		client = redis.NewClusterClient(opts.Cluster())
+	} else {
+		client = redis.NewClient(opts.Simple())
+	}
 	return &redisc{
-		cache: cache,
+		cache: client,
 	}
 }

@@ -1,4 +1,4 @@
-// Package handlers for the REST handlers
+// Package handler for the REST handlers
 package handler
 
 import (
@@ -38,6 +38,7 @@ func (h *cacheHandler) Handle(ctx echo.Context) error {
 	skip := h.cache.Skip(ctx.Request())
 	ctx.Set("vached", !skip)
 	if skip {
+		log.Debug().Msg("Skip")
 		// Set the header, so our clients can know they've been vached
 		ctx.Response().Header().Set(vacheHeader, statusSkipped)
 		if _, err := h.proxy.Request(ctx); err != nil {
@@ -54,6 +55,7 @@ func (h *cacheHandler) Handle(ctx echo.Context) error {
 	}
 
 	if cachedResponse != nil {
+		log.Debug().Msg("Cached Response")
 		// Set the cached headers
 		for k, v := range cachedResponse.Header {
 			ctx.Response().Header().Set(k, v[0])

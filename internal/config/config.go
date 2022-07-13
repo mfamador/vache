@@ -3,10 +3,10 @@ package config
 
 import (
 	"errors"
-	"fmt"
-	"github.com/mfamador/vache/internal/service"
 	"os"
 	"path/filepath"
+
+	"github.com/mfamador/vache/internal/service"
 
 	"github.com/jinzhu/configor"
 	"github.com/mfamador/vache/internal/server"
@@ -20,15 +20,14 @@ type loggerConfig struct {
 
 // appConfig is main app config
 type appConfig struct {
-	Logger        loggerConfig        `yaml:"logger"`
-	Server        server.Config       `yaml:"server"`
-	DeploymentEnv string              `yaml:"deploymentEnv" env:"DEPLOYMENT_ENV" default:"unset"`
-	Cache         service.CacheConfig `yaml:"cache"`
-	Proxy         service.ProxyConfig `yaml:"proxy"`
+	Logger loggerConfig        `yaml:"logger"`
+	Server server.Config       `yaml:"server"`
+	Cache  service.CacheConfig `yaml:"cache"`
+	Proxy  service.ProxyConfig `yaml:"proxy"`
 }
 
 var (
-	configFiles = []string{"config.yaml", "config.yml"}
+	configFiles = []string{"config.yaml"}
 	// Config contains all configuration values
 	Config appConfig
 	// Dir contains the location of the config directory
@@ -41,7 +40,7 @@ func searchConfig(dir string) (string, error) {
 		return "", err
 	}
 
-	dirPath := filepath.Join(absPath, "configs")
+	dirPath := filepath.Join(absPath, "config")
 	if fileInfo, err := os.Stat(dirPath); err == nil && fileInfo.IsDir() {
 		return dirPath, nil
 	}
@@ -70,7 +69,4 @@ func init() {
 	if err := configor.New(&configor.Config{ENVPrefix: "-"}).Load(&Config, configFiles...); err != nil {
 		panic("Invalid config")
 	}
-
-	hashPrefix := fmt.Sprintf("%s_%s", Config.DeploymentEnv, Config.Cache.Hash.Prefix)
-	Config.Cache.Hash.Prefix = hashPrefix
 }

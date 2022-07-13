@@ -1,5 +1,4 @@
-// Package handlers defines all the request
-// handlers for the API
+// Package handler defines all the request handlers for the API
 package handler
 
 import (

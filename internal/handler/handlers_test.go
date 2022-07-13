@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v4"
+
 	"github.com/mfamador/vache/internal/config"
 	"github.com/mfamador/vache/internal/handler"
 	_ "github.com/mfamador/vache/internal/logger"
@@ -35,7 +36,7 @@ var _ = Describe("Handlers", func() {
 		})
 
 		It("should return 204", func() {
-			r, _ := http.NewRequest("GET", "/healthz", nil)
+			r, _ := http.NewRequest("GET", "/healthz", http.NoBody)
 
 			c := e.NewContext(r, w)
 

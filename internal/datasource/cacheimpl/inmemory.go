@@ -1,8 +1,10 @@
-// Package 	"github.com/mfamador/vache/internal/datasource/cache" for the caches implementation
+// Package cacheimpl for the caches implementation
 package cacheimpl
 
 import (
 	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/dgraph-io/ristretto"
 	"github.com/mfamador/vache/internal/model"
@@ -25,6 +27,7 @@ func (i inMemory) Fetch(s string) (*model.Response, error) {
 }
 
 func (i inMemory) Store(s string, response *model.Response, ttl time.Duration) bool {
+	log.Debug().Msgf("Store in InMemory with the key: %s", s)
 	return i.cache.SetWithTTL(s, response, 1, ttl)
 }
 

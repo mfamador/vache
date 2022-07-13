@@ -1,4 +1,4 @@
-// Package models defines the model entities
+// Package model defines the model entities
 package model
 
 import "encoding/json"

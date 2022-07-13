@@ -89,10 +89,7 @@ func Start(serverConfig Config, cacheConfig *service.CacheConfig, proxyConfig *s
 	// Define routes and middleware
 	e.Use(echoPrometheus.MetricsMiddleware())
 
-	// Vache API.
-	// TODO
-	// - Add endpoints to invalidate cache
-	// - (Re)add swagger.json
+	// TODO  Add endpoints to invalidate cache
 	vache := e.Group("/vache")
 	vache.GET("/metrics", echo.WrapHandler(promhttp.Handler()))
 	vache.GET("/healthz", c.Healthz)

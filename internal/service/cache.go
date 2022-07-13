@@ -4,12 +4,13 @@ package service
 import (
 	"crypto/sha256"
 	"fmt"
-	"github.com/mfamador/vache/internal/datasource/cacheimpl"
 	"hash"
 	"net/http"
 	"net/url"
 	"sort"
 	"time"
+
+	"github.com/mfamador/vache/internal/datasource/cacheimpl"
 
 	"github.com/mfamador/vache/internal/model"
 	"github.com/mfamador/vache/internal/repository"
@@ -18,6 +19,7 @@ import (
 
 // CacheConfig contains the Cache service config options
 type CacheConfig struct {
+	Local      bool                   `yaml:"local"`
 	Redis      *cacheimpl.RedisConfig `yaml:"redis"`
 	Exceptions []string               `yaml:"exceptions"`
 	Methods    []string               `yaml:"methods"`
@@ -51,6 +53,7 @@ type Cache interface {
 }
 
 type cache struct {
+	local             bool
 	prefix            string
 	inMemory          repository.Cache
 	redis             repository.Cache
@@ -65,12 +68,22 @@ type cache struct {
 
 // NewCache creates a new Configs service
 func NewCache(conf *CacheConfig) (Cache, error) {
-	inMemory, err := cacheimpl.NewInMemory()
-	if err != nil {
-		return nil, err
+	var (
+		inMemory repository.Cache
+		err      error
+	)
+
+	if conf.Local {
+		inMemory, err = cacheimpl.NewInMemory()
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		log.Debug().Msg("no local cache will be used")
 	}
 
 	c := &cache{
+		local:             conf.Local,
 		prefix:            conf.Hash.Prefix,
 		inMemory:          inMemory,
 		hashElements:      conf.Hash.HashElements,
@@ -93,9 +106,7 @@ func NewCache(conf *CacheConfig) (Cache, error) {
 		c.overrides[v.OriginalPath] = v.HashElements
 	}
 
-	log.Debug().
-		Interface("conf", conf).
-		Msg("NewCache")
+	log.Debug().Interface("conf", conf).Msg("NewCache")
 
 	if conf.Redis != nil {
 		c.redis = cacheimpl.NewRedis(conf.Redis)
@@ -108,39 +119,45 @@ func (c *cache) GetCachedResponse(r *http.Request) (string, *model.Response, err
 	key, err := c.keyFromRequest(r)
 	if err != nil {
 		log.Warn().Err(err).Msg("Error creating key")
+		return key, nil, err
 	}
 
-	if err == nil {
-		// We have the key to the cache, let's get it!
-		cachedResponse, cerr := c.getFromCache(key)
-		if cerr != nil {
-			log.Warn().Err(cerr).Msg("Failed to get cached value")
-		}
-		return key, cachedResponse, cerr
+	// We have the key to the cache, let's get it!
+	cachedResponse, cerr := c.getFromCache(key)
+	if cerr != nil {
+		log.Err(cerr).Msgf("Failed to get cached value: %v", cerr)
 	}
-
-	return key, nil, err
+	return key, cachedResponse, cerr
 }
 
 func (c *cache) getFromCache(s string) (*model.Response, error) {
-	resp, err := c.inMemory.Fetch(s)
-	if resp != nil || err != nil {
-		return resp, err
+	if c.local {
+		log.Debug().Msgf("Get from local cache the key %s", s)
+		resp, err := c.inMemory.Fetch(s)
+		if err != nil {
+			return nil, err
+		}
+		if resp != nil {
+			log.Debug().Msg("Cached local response")
+			return resp, err
+		}
 	}
-
 	if c.redis != nil {
+		log.Debug().Msgf("Get from redis cache the key %s", s)
 		redisResp, err := c.redis.Fetch(s)
 		if err != nil {
 			return nil, err
 		}
-
 		if redisResp != nil {
 			// store locally
-			c.inMemory.Store(s, redisResp, c.getTTL(redisResp.StatusCode))
+			if c.local {
+				c.inMemory.Store(s, redisResp, c.getTTL(redisResp.StatusCode))
+			}
+			log.Debug().Msg("Cached Redis response")
 			return redisResp, nil
 		}
 	}
-
+	log.Debug().Msg("No cached response")
 	return nil, nil
 }
 
@@ -210,7 +227,7 @@ func (c *cache) getKey(req *http.Request, elems HashElements) (string, error) {
 		Interface("headers", req.Header).
 		Msg("keyFromRequest")
 
-	return fmt.Sprintf("{%s}-%s-", c.prefix, key), nil
+	return fmt.Sprintf("%s-%s-", c.prefix, key), nil
 }
 
 func hashWriteMap(h hash.Hash, m map[string][]string, keys []string) error {
@@ -231,7 +248,6 @@ func hashWriteMap(h hash.Hash, m map[string][]string, keys []string) error {
 		v, ok := m[k]
 		if ok {
 			val := fmt.Sprintf("%s=%s", k, v[0])
-			log.Debug().Str("val", val).Msg("hashWriteMap")
 			if _, err := h.Write([]byte(val)); err != nil {
 				return err
 			}
@@ -252,8 +268,9 @@ func (c *cache) getHashElements(req *http.Request) HashElements {
 
 // Store caches a response locally and in Redis
 func (c *cache) Store(s string, response *model.Response) bool {
+	log.Debug().Msg("Store the Response")
 	ttl := c.getTTL(response.StatusCode)
-
+	log.Debug().Msgf("With the TTL %f", ttl.Seconds())
 	if c.redis != nil && !c.redis.Store(s, response, ttl) {
 		return false
 	}

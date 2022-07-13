@@ -39,6 +39,7 @@ var (
 		Body:       nil,
 	}
 	cf = &service.CacheConfig{
+		Local:      true,
 		Redis:      nil,
 		Exceptions: nil,
 		Methods:    nil,
@@ -125,7 +126,7 @@ var _ = Describe("Cache service", func() {
 	It("the generated key must have the prefix", func() {
 		key, _, err := s.GetCachedResponse(sucessRequest)
 		Expect(err).ToNot(HaveOccurred())
-		Expect(strings.HasPrefix(key, "{test}-")).To(BeTrue())
+		Expect(strings.HasPrefix(key, "test-")).To(BeTrue())
 	})
 
 })

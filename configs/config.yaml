@@ -6,7 +6,7 @@ logger:
   # Log level. Can be one of: debug, info, warn, error, fatal, panic
   level: debug
   # Use pretty (human-readable) logs
-  pretty: true
+  pretty: false
 
 # HTTP server config
 server:
@@ -14,15 +14,13 @@ server:
 
 # Config options for the cache service
 cache:
-  # Redis connection configuration
+  # Use in-memory local cache
+  local: true
   # Set to nil to disable REDIS caching
   redis:
-    # Servers is an array of REDIS cluster instances.
-    # Since we have auto-discovery, we only need to specify one
-    servers:
-    - host: localhost
-      port: 6379
-      kind: single
+    host: localhost
+    port: 6379
+    kind: simple
   # Paths that will never be cached
   exceptions:
   - /metrics
@@ -35,9 +33,9 @@ cache:
   # How long to keep data cached (in seconds)
   ttl:
     # 2XX HTTP response codes
-    success: 10
+    success: 3600
     # 4XX and 5XX HTTP response codes
-    error: 5
+    error: 30
   # Headers with URI of original request (usually sent by a reverse proxy)
   # If set, these will replace the request URL when computing the cache key
   forwardingHeaders:
@@ -45,18 +43,16 @@ cache:
   # What information should be used to create the cache key of a request
   hash:
     # Prefix to use before the hash and after deployment env
-    prefix: app
+    prefix: vache
     # Should we use the URL path of the request?
     usePath: true
     # What headers do we include
     # If empty, we include all of them
     headers:
-    - X-Scopes
-    - X-Clusters
-    - X-Auth-Token
+    - X-Vache
     # Do we include specific query params?
     # If empty, we include all of them
-    queryParams:
+    queryParams: []
     # Paths where we want to compute the cache key differently
     overrides:
     - originalPath: /authorization
@@ -67,12 +63,8 @@ cache:
       - apikey
 # Config for the proxy service
 proxy:
-  # Upstream targets definition, a.k.a where requests are routed to
-  # Targets are used in a round robin fashion
+  # Upstream target definition, a.k.a where requests are routed to
   upstream:
-    port: 443
-    host: api.thecatapi.com
-    protocol: https
-
-# Deployment env scope
-deploymentEnv: ""
+    port: 8181
+    host: localhost
+    protocol: http

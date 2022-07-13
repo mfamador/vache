@@ -7,13 +7,16 @@ all: docker
 clean: docker-clean
 
 run:
-	go run github.com/mfamador/vache/cmd/vache
+	go run cmd/vache/main.go
 
 build:
-	go build github.com/mfamador/vache/cmd/vache
+	go build -o /dev/null -ldflags "-s -w" ./cmd/vache
 
 deps:
-	go mod download
+	go mod tidy
+
+godog:
+	cd test && godog
 
 swag:
 	swag init -g ./cmd/vache/main.go -o ./doc/swagger
