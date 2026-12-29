@@ -15,9 +15,10 @@ Cache an API on port 8000 of your machine:
 ```sh
 make docker
 docker network create vache
-docker run -d --name redis --network vache redis
-docker run --rm --network vache -p 8080:8080 \
-  -e CACHE_REDIS_HOST=redis \
+docker run -d --rm --name vache-redis --network vache redis
+docker run -d --rm --name vache --network vache -p 8080:8080 \
+  --add-host host.docker.internal:host-gateway \
+  -e CACHE_REDIS_HOST=vache-redis \
   -e PROXY_UPSTREAM_HOST=host.docker.internal \
   -e PROXY_UPSTREAM_PORT=8000 \
   ghcr.io/mfamador/vache:dev
@@ -28,7 +29,13 @@ curl -i http://localhost:8080/some/path   # X-Vache: miss
 curl -i http://localhost:8080/some/path   # X-Vache: hit
 ```
 
-`X-Vache` is `hit`, `miss` or `skipped` (not cacheable).
+`X-Vache` is `hit`, `miss` or `skipped` (not cacheable). On Linux, the API must listen on `0.0.0.0`, not only on `127.0.0.1`.
+
+Clean up:
+
+```sh
+docker stop vache vache-redis && docker network rm vache
+```
 
 ## Kubernetes sidecar
 
@@ -36,7 +43,13 @@ curl -i http://localhost:8080/some/path   # X-Vache: hit
 
 An init container redirects the app's port to Vache, which calls the app over loopback. Services and probes stay as they are.
 
-Set the same two ports on both containers:
+Create the config from [`configs/config.yaml`](configs/config.yaml). Set `cache.redis` to your Redis, or remove it to use local memory only:
+
+```sh
+kubectl create configmap vache-config --from-file=config.yaml=configs/config.yaml
+```
+
+Then add both containers to the pod, with the same two ports. `<version>` is a [release](https://github.com/mfamador/vache/tags) without the `v`:
 
 ```yaml
 spec:
@@ -46,7 +59,9 @@ spec:
       env: &ports
         - {name: PROXY_UPSTREAM_PORT, value: "8000"} # the app's port
         - {name: SERVER_PORT, value: "8080"}         # Vache's port
-      securityContext:
+      securityContext: # iptables needs root
+        runAsUser: 0
+        runAsNonRoot: false
         capabilities: {add: [NET_ADMIN]}
   containers:
     - name: vache
@@ -59,7 +74,7 @@ spec:
       ports: [{containerPort: 8000}]
   volumes:
     - name: vache-config
-      configMap: {name: vache-config} # with a config.yaml key
+      configMap: {name: vache-config}
 ```
 
 The redirect covers every network interface; set `INTERFACE` on the init container to limit it to one. The app must also listen on `127.0.0.1`.
@@ -101,6 +116,8 @@ Never cached:
 - Responses with `Set-Cookie`, or `Cache-Control: no-store`, `no-cache` or `private`
 - Responses that `Vary` on a header outside the key
 - Status 206 and 304, and bodies over 10 MB
+
+Always `miss`? Look at the response's `Vary` header, and add what it lists to `cache.hash.headers`.
 
 Limits: upstream `max-age` is ignored (the TTL comes from the config), and there is no invalidation endpoint yet.
 
