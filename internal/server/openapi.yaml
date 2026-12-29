@@ -1,0 +1,50 @@
+openapi: 3.1.0
+info:
+  title: Vache
+  summary: Caching reverse proxy
+  description: >-
+    Vache's own endpoints. Every other path is forwarded to the upstream, and the
+    response carries an `X-Vache` header: `hit`, `miss` or `skipped`.
+  version: 2.0.0
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:8080
+security: []
+tags:
+  - name: operations
+    description: Health, metrics and this document
+paths:
+  /vache/healthz:
+    get:
+      operationId: getHealth
+      summary: Liveness and readiness probe
+      tags: [operations]
+      responses:
+        "204":
+          description: Vache is up. The upstream is not checked
+  /vache/metrics:
+    get:
+      operationId: getMetrics
+      summary: Prometheus metrics
+      tags: [operations]
+      responses:
+        "200":
+          description: Metrics in the Prometheus text format
+          content:
+            text/plain:
+              schema:
+                type: string
+  /vache/openapi.yaml:
+    get:
+      operationId: getOpenAPI
+      summary: This document
+      tags: [operations]
+      responses:
+        "200":
+          description: OpenAPI document
+          content:
+            application/yaml:
+              schema:
+                type: string

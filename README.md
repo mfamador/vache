@@ -1,56 +1,131 @@
-![Vache](assets/icon.png "Vache")
+<img src="assets/icon.png" alt="Vache logo" width="200">
 
-# Vrummmm REST Cache
+# Vache
 
-Vrummmm REST Cache - Vache - is a reverse proxy that enables local in-memory cache with fallback to a centralized Redis.
+[![CI](https://github.com/mfamador/vache/actions/workflows/ci.yaml/badge.svg)](https://github.com/mfamador/vache/actions/workflows/ci.yaml)
 
-## Vache as a kubernetes pod sidecar
+**V**rummmm REST C**ache**: a small caching reverse proxy for HTTP APIs. Responses are kept in local memory and, optionally, in a shared Redis.
 
-### Diagram
-![Vache](assets/sidecar.png "Vache")
+Run it as a [Kubernetes sidecar](#kubernetes-sidecar), with no change to the app, or as a [standalone proxy](#standalone) in front of any API.
 
-### Flow
-![Vache](assets/sidecar.gif "Vache")
+## Quick start
 
-## Vache as an isolated reverse proxy to an external API
+Cache an API on port 8000 of your machine:
 
-### Diagram
-![Vache](assets/reverseproxy.png "Vache")
-
-## Documentation
-
-In order to generate the documentation, swagger was used, more specifically this `go` module: https://github.com/swaggo/swag.
-
-You can generate a swagger spec in either json or yaml format by installing that go module and running the following command:
 ```sh
-$ swag init -g ./cmd/vache/main.go
+make docker
+docker network create vache
+docker run -d --name redis --network vache redis
+docker run --rm --network vache -p 8080:8080 \
+  -e CACHE_REDIS_HOST=redis \
+  -e PROXY_UPSTREAM_HOST=host.docker.internal \
+  -e PROXY_UPSTREAM_PORT=8000 \
+  ghcr.io/mfamador/vache:dev
 ```
 
-This will create a `doc` folder in your current directory containing both the `swagger.json` and `swagger.yaml` files.
-
-NOTE: the documentation is being automatically generated upon the docker image creation.
-
-## Getting started
-
-### Start a redis local container
-
-```
-docker run --name redis -d-p 6379:6379 redis redis-server
+```sh
+curl -i http://localhost:8080/some/path   # X-Vache: miss
+curl -i http://localhost:8080/some/path   # X-Vache: hit
 ```
 
-### Start the Vache reverse proxy to an example external API
+`X-Vache` is `hit`, `miss` or `skipped` (not cacheable).
 
-```
-docker run --name vache \
-   -e CACHE_REDIS_HOST=host.docker.internal -e PROXY_UPSTREAM_PORT=443 \
-   -e PROXY_UPSTREAM_PROTOCOL=https \
-   -e PROXY_UPSTREAM_HOST=an-external-api.com \
-   -e CACHE_TTL_SUCCESS=60 --rm -p 8080:8080 \
-   marcoamador/vache:0.1.9 # update to latest tag
+## Kubernetes sidecar
+
+![Sidecar diagram](assets/sidecar.png)
+
+An init container redirects the app's port to Vache, which calls the app over loopback. Services and probes stay as they are.
+
+Set the same two ports on both containers:
+
+```yaml
+spec:
+  initContainers:
+    - name: vache-init
+      image: ghcr.io/mfamador/vache-init:<version>
+      env: &ports
+        - {name: PROXY_UPSTREAM_PORT, value: "8000"} # the app's port
+        - {name: SERVER_PORT, value: "8080"}         # Vache's port
+      securityContext:
+        capabilities: {add: [NET_ADMIN]}
+  containers:
+    - name: vache
+      image: ghcr.io/mfamador/vache:<version>
+      env: *ports
+      volumeMounts:
+        - {name: vache-config, mountPath: /app/config}
+    - name: app
+      image: my-app
+      ports: [{containerPort: 8000}]
+  volumes:
+    - name: vache-config
+      configMap: {name: vache-config} # with a config.yaml key
 ```
 
-### Test it
+The redirect covers every network interface; set `INTERFACE` on the init container to limit it to one. The app must also listen on `127.0.0.1`.
 
+<details>
+<summary>Animated flow</summary>
+
+![Sidecar flow](assets/sidecar.gif)
+
+</details>
+
+## Standalone
+
+![Reverse proxy diagram](assets/reverseproxy.png)
+
+Point `proxy.upstream` at the API, `https` included, and send clients to Vache.
+
+## Configuration
+
+[`configs/config.yaml`](configs/config.yaml) documents every option. Vache reads `config.yaml` from `CONFIGOR_DIR` (`/app/config` in the image, `./configs` by default).
+
+Environment variables override the file. The name is the path in upper case:
+
+| Variable | Option |
+|---|---|
+| `SERVER_PORT` | `server.port` |
+| `PROXY_UPSTREAM_PROTOCOL`, `_HOST`, `_PORT` | `proxy.upstream.*` |
+| `CACHE_REDIS_HOST`, `_PORT`, `_KIND` | `cache.redis.*` |
+| `CACHE_TTL_SUCCESS`, `CACHE_TTL_ERROR` | `cache.ttl.*`, in seconds |
+| `LOGGER_LEVEL` | `logger.level` |
+
+## What gets cached
+
+A request is cached when its method is in `cache.methods` and its path is not in `cache.exceptions`. The key is built from the method, host and the parts chosen in `cache.hash`.
+
+Never cached:
+
+- Requests with `Authorization` or `Cookie`, unless that header is in the key
+- Responses with `Set-Cookie`, or `Cache-Control: no-store`, `no-cache` or `private`
+- Responses that `Vary` on a header outside the key
+- Status 206 and 304, and bodies over 10 MB
+
+Limits: upstream `max-age` is ignored (the TTL comes from the config), and there is no invalidation endpoint yet.
+
+## Endpoints
+
+| Path | |
+|---|---|
+| `/vache/healthz` | Health probe |
+| `/vache/metrics` | Prometheus metrics |
+| `/vache/openapi.yaml` | [OpenAPI spec](internal/server/openapi.yaml) for these endpoints |
+
+## Development
+
+```sh
+make run          # needs an upstream on localhost:8000
+make test         # unit tests, no Docker needed
+make integration  # the real binary with a real Redis
+make sidecar      # both images, with the port redirect
+make lint
 ```
-curl -v 'http://localhost:8080/the-path-on-external-api'
-```
+
+Pushing a `v1.2.3` tag publishes both images to GHCR, for amd64 and arm64.
+
+Design decisions are in [`docs/adr`](docs/adr).
+
+## License
+
+[MIT](LICENSE)

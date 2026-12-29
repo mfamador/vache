@@ -1,50 +1,25 @@
-REPO=marcoamador
-NAME=vache
-VERSION=1.1.4
-INIT_VERSION=1.1.4
+IMAGE ?= ghcr.io/mfamador/vache
+VERSION ?= dev
 
-all: docker
-clean: docker-clean
+.PHONY: run test integration sidecar lint docker
 
 run:
-	go run cmd/vache/main.go
+	go run ./cmd/vache
 
-build:
-	go build -o /dev/null -ldflags "-s -w" ./cmd/vache
+test:
+	go test -race ./...
 
-deps:
-	go mod tidy
+integration:
+	docker run -d --rm --name vache-test-redis -p 127.0.0.1::6379 redis:8-alpine
+	REDIS_ADDR=$$(docker port vache-test-redis 6379) go test -race -tags integration ./test; \
+		code=$$?; docker stop vache-test-redis; exit $$code
 
-godog:
-	cd test && godog
-
-swag:
-	swag init -g ./cmd/vache/main.go -o ./doc/swagger
-
-docker:
-	docker build -f build/Dockerfile -t $(REPO)/$(NAME):$(VERSION) .
-	docker build -f build/init/Dockerfile -t $(REPO)/$(NAME)-init:$(INIT_VERSION) .
-
-docker-push:
-	docker push $(REPO)/$(NAME):$(VERSION)
-	docker push $(REPO)/$(NAME)-init:$(INIT_VERSION)
-
-docker-clean:
-	docker rmi $(REPO)/$(NAME):$(VERSION)
-
-docker-run:
-	docker run -f build/Dockerfile --rm --name $(NAME) $(REPO)/$(NAME):$(VERSION)
-
-docker-test:
-	docker build -f build/Dockerfile --target tester .
+sidecar: docker
+	test/sidecar.sh
 
 lint:
-	docker run --rm \
-		-w /app \
-		-v $(shell pwd):/app:ro \
-		-v $(shell pwd)/.cache/go-build:/root/.cache/go-build:rw \
-		-v $(shell pwd)/.cache/golangci-lint:/root/.cache/golangci-lint:rw \
-		-v $(shell pwd)/.cache/go/pkg/mod:/root/go/pkg/mod:rw \
-		golangci-lint
+	golangci-lint run
 
-.PHONY: build run lint
+docker:
+	docker build -f build/Dockerfile -t $(IMAGE):$(VERSION) .
+	docker build -f build/init/Dockerfile -t $(IMAGE)-init:$(VERSION) .

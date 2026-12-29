@@ -1,116 +1,110 @@
-// Package server defines the app server boot
+// Package server exposes the proxy, health and metrics over HTTP
 package server
 
 import (
+	"context"
+	_ "embed"
+	"errors"
 	"fmt"
+	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
+	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/mfamador/vache/internal/service"
-
-	echoPrometheus "github.com/globocom/echo-prometheus"
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
-	"github.com/rs/zerolog/log"
-
-	"github.com/mfamador/vache/internal/handler"
+	"github.com/mfamador/vache/internal/proxy"
 )
 
-// Config defines the handler configuration
-type Config struct {
-	Port int `yaml:"port"`
-}
+//go:embed openapi.yaml
+var openAPI []byte
 
-type httpErrorMessage struct {
-	Message interface{} `json:"message"`
-	Errors  []string    `json:"errors,omitempty"`
-}
+const shutdownTimeout = 15 * time.Second
 
-func customHTTPErrorHandler(err error, c echo.Context) {
-	var message interface{}
-	var errors []string
+var duration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+	Name: "vache_request_duration_seconds",
+	Help: "Request duration by cache result and status code.",
+}, []string{"cache", "code"})
 
-	var code int
-	switch t := err.(type) {
-	case *echo.HTTPError:
-		code = t.Code
-		message = t.Message
-	default:
-		code = http.StatusInternalServerError
-		message = err.Error()
+// Run serves until ctx is done, then drains the open requests
+func Run(ctx context.Context, port int, h http.Handler) error {
+	var lc net.ListenConfig
+	l, err := lc.Listen(ctx, "tcp", fmt.Sprintf(":%d", port))
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Handler:           Handler(h),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 	}
 
-	res := httpErrorMessage{Message: message, Errors: errors}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(l) }()
+	slog.Info("listening", "port", port)
 
-	// Send response
-	if !c.Response().Committed {
-		var writeErr error
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
 
-		log.Error().Err(err).Interface("path", c.Path()).Msg(err.Error())
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(sctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
 
-		if c.Request().Method == http.MethodHead {
-			writeErr = c.NoContent(code)
-		} else {
-			writeErr = c.JSON(code, res)
+// Handler serves Vache's own endpoints and passes the rest to next
+func Handler(next http.Handler) http.Handler {
+	metrics := promhttp.Handler()
+	next = observe(next)
+
+	// No ServeMux: it redirects unclean paths, which must reach the upstream as is
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/vache/healthz":
+			w.WriteHeader(http.StatusNoContent)
+		case "/vache/metrics":
+			metrics.ServeHTTP(w, r)
+		case "/vache/openapi.yaml":
+			w.Header().Set("Content-Type", "application/yaml")
+			_, _ = w.Write(openAPI)
+		default:
+			next.ServeHTTP(w, r)
 		}
-
-		if writeErr != nil {
-			log.Error().Err(writeErr).Msg("Failed to reply with the HTTP error")
-		}
-	}
+	})
 }
 
-// Setup abstracts booting the echo framework
-func Setup() (*echo.Echo, error) {
-	e := echo.New()
-
-	// Hide echo banner and port, so we only output valid logs
-	e.HideBanner = true
-	e.HidePort = true
-
-	e.HTTPErrorHandler = customHTTPErrorHandler
-
-	e.Use(RequestLogger)
-	e.Use(middleware.Recover())
-
-	return e, nil
+func observe(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		defer func() {
+			elapsed := time.Since(start)
+			result := sw.Header().Get(proxy.Header)
+			duration.WithLabelValues(result, strconv.Itoa(sw.status)).Observe(elapsed.Seconds())
+			slog.Debug("request",
+				"method", r.Method, "path", r.URL.Path, "host", r.Host, "remote", r.RemoteAddr,
+				"status", sw.status, "cache", result, "duration", elapsed)
+		}()
+		next.ServeHTTP(sw, r)
+	})
 }
 
-// Start starts the echo http server
-func Start(serverConfig Config, cacheConfig *service.CacheConfig, proxyConfig *service.ProxyConfig) error {
-	e, err := Setup()
-	if err != nil {
-		return err
-	}
-
-	c := handler.Controller{}
-
-	// Define routes and middleware
-	e.Use(echoPrometheus.MetricsMiddleware())
-
-	// TODO  Add endpoints to invalidate cache
-	vache := e.Group("/vache")
-	vache.GET("/metrics", echo.WrapHandler(promhttp.Handler()))
-	vache.GET("/healthz", c.Healthz)
-
-	pService, err := service.NewProxy(proxyConfig)
-	if err != nil {
-		log.Error().Err(err).Msg("Failed to create proxy")
-		return err
-	}
-
-	cService, err := service.NewCache(cacheConfig)
-	if err != nil {
-		log.Error().Err(err).Msg("Failed to create cache")
-		return err
-	}
-
-	cHandler := handler.NewCache(cService, pService)
-
-	// Use our handler in case we hit the 'Skipper' target in ProxyMiddleware
-	e.Any("/*", cHandler.Handle)
-
-	log.Info().Int("Starting Vache on port", serverConfig.Port)
-	return e.Start(fmt.Sprintf(":%d", serverConfig.Port))
+type statusWriter struct {
+	http.ResponseWriter
+	status int
 }
+
+func (w *statusWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
