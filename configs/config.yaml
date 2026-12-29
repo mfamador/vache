@@ -53,8 +53,10 @@ cache:
     # What headers do we include
     # If empty, we include all of them
     # Requests with Authorization or Cookie are only cached if that header is here
+    # Responses that Vary on a header missing here are not cached
     headers:
-    - X-Vache
+    - Accept
+    - Origin
     # Do we include specific query params?
     # If empty, we include all of them
     queryParams: []
