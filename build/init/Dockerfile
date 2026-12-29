@@ -1,14 +1,6 @@
-# Use the latest alpine image for the base.
-FROM alpine:latest
+FROM alpine:3.25
 
-# Install bash and the iptables command.
-RUN apk update && apk add --no-cache bash iptables
+RUN apk add --no-cache iptables
+COPY --chmod=755 build/init/init.sh /bin/init.sh
 
-# Copy the initialization script into the container.
-COPY build/init/init.sh /bin/
-
-# Mark the initialization script as executable.
-RUN chmod +x /bin/init.sh
-
-# Start the entrypoint script on container startup.
-ENTRYPOINT ["init.sh"]
+ENTRYPOINT ["/bin/init.sh"]
